@@ -412,7 +412,13 @@ static void recursive_delete(const char *path) {
         }
         sceIoRmdir(path);
     } else {
-        sceIoRemove(path);
+        // Show the current file on the Vita UI
+        const char *base = strrchr(path, '/');
+        snprintf(g_transfer.filename, sizeof(g_transfer.filename), "%s", base ? base + 1 : path);
+        if (sceIoRemove(path) >= 0) {
+            g_transfer.delete_count++;
+            g_transfer.files_deleted++;
+        }
     }
 }
 
@@ -429,16 +435,26 @@ static void handle_api_delete(int client_sock, const char *path) {
 
     SceIoStat stat;
     int existed = sceIoGetstat(path, &stat) >= 0;
+    if (existed) {
+        g_transfer.delete_count = 0;
+        g_transfer.state = TRANSFER_DELETING;
+    }
     recursive_delete(path);
 
     // Only list it if it is really gone
-    if (existed && sceIoGetstat(path, &stat) < 0) {
+    if (existed && sceIoGetstat(path, &stat) >= 0) {
+        snprintf(g_transfer.error_msg, sizeof(g_transfer.error_msg), "Could not delete everything.");
+        g_transfer.state = TRANSFER_ERROR;
+    } else if (existed) {
         char name[512];
         snprintf(name, sizeof(name), "%s", path);
         size_t len = strlen(name);
         while (len > 0 && name[len-1] == '/') name[--len] = '\0';
         const char *base = strrchr(name, '/');
-        history_add(base ? base + 1 : name, HISTORY_DELETED);
+        base = base ? base + 1 : name;
+        snprintf(g_transfer.filename, sizeof(g_transfer.filename), "%s", base);
+        g_transfer.state = TRANSFER_DELETED;
+        history_add(base, HISTORY_DELETED);
     }
 
     sceNetSend(client_sock, http_200_json, strlen(http_200_json), 0);

@@ -407,6 +407,22 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 }
+                case TRANSFER_DELETING:
+                case TRANSFER_DELETED: {
+                    draw_string(35, 138, g_transfer.state == TRANSFER_DELETING ? "Deleting:" : "Deleted:",
+                                2, COLOR_ERROR);
+
+                    char short_name[50];
+                    strncpy(short_name, g_transfer.filename, 46);
+                    short_name[46] = '\0';
+                    if (strlen(g_transfer.filename) > 46) strcat(short_name, "...");
+                    draw_string(35, 158, short_name, 2, COLOR_TEXT);
+
+                    char count_str[64];
+                    snprintf(count_str, sizeof(count_str), "%d files deleted", g_transfer.delete_count);
+                    draw_string(35, 190, count_str, 3, COLOR_ERROR);
+                    break;
+                }
                 case TRANSFER_ERROR:
                     draw_string(35, 140, "Error:", 2, COLOR_ERROR);
                     draw_string(35, 165, g_transfer.error_msg, 2, COLOR_TEXT);
@@ -415,7 +431,8 @@ int main(int argc, char *argv[]) {
 
             // Session stats line
             char session_stats[128];
-            snprintf(session_stats, sizeof(session_stats), "Session: %d transfers", g_transfer.files_completed);
+            snprintf(session_stats, sizeof(session_stats), "Session: %d transfers, %d deleted",
+                     g_transfer.files_completed, g_transfer.files_deleted);
             draw_string(35, 290, session_stats, 2, COLOR_TEXT_D);
 
             // ===== RECENT ACTIVITY (y 320-490) =====

@@ -306,6 +306,16 @@ static void handle_api_ls(int client_sock, const char *path) {
     free(json);
 }
 
+// Add an entry to the on-screen history (newest first)
+static void history_add(const char *name, HistoryKind kind) {
+    for (int i = HISTORY_MAX - 1; i > 0; i--) {
+        g_transfer.history[i] = g_transfer.history[i-1];
+    }
+    snprintf(g_transfer.history[0].name, sizeof(g_transfer.history[0].name), "%s", name);
+    g_transfer.history[0].kind = kind;
+    if (g_transfer.history_count < HISTORY_MAX) g_transfer.history_count++;
+}
+
 // GET /api/dl — File download
 static void handle_api_download(int client_sock, const char *path) {
     SceIoStat stat;
@@ -343,6 +353,7 @@ static void handle_api_download(int client_sock, const char *path) {
     strncpy(g_transfer.filename, fname, sizeof(g_transfer.filename) - 1);
     g_transfer.filename[sizeof(g_transfer.filename) - 1] = '\0';
 
+    int completed = 0;
     char *buf = malloc(RECV_BUF_SIZE);
     if (buf) {
         int r;
@@ -355,11 +366,19 @@ static void handle_api_download(int client_sock, const char *path) {
                 g_transfer.bytes_received += s;
             }
         }
+        completed = (r == 0 && g_transfer.bytes_received == g_transfer.bytes_total);
 dl_done:
         free(buf);
     }
 
-    g_transfer.state = TRANSFER_COMPLETE;
+    if (completed) {
+        g_transfer.state = TRANSFER_COMPLETE;
+        g_transfer.files_completed++;
+        history_add(fname, HISTORY_SENT);
+    } else {
+        snprintf(g_transfer.error_msg, sizeof(g_transfer.error_msg), "Download interrupted.");
+        g_transfer.state = TRANSFER_ERROR;
+    }
     sceIoClose(fd);
 }
 
@@ -393,7 +412,13 @@ static void recursive_delete(const char *path) {
         }
         sceIoRmdir(path);
     } else {
-        sceIoRemove(path);
+        // Show the current file on the Vita UI
+        const char *base = strrchr(path, '/');
+        snprintf(g_transfer.filename, sizeof(g_transfer.filename), "%s", base ? base + 1 : path);
+        if (sceIoRemove(path) >= 0) {
+            g_transfer.delete_count++;
+            g_transfer.files_deleted++;
+        }
     }
 }
 
@@ -408,7 +433,30 @@ static void handle_api_delete(int client_sock, const char *path) {
         return;
     }
 
+    SceIoStat stat;
+    int existed = sceIoGetstat(path, &stat) >= 0;
+    if (existed) {
+        g_transfer.delete_count = 0;
+        g_transfer.state = TRANSFER_DELETING;
+    }
     recursive_delete(path);
+
+    // Only list it if it is really gone
+    if (existed && sceIoGetstat(path, &stat) >= 0) {
+        snprintf(g_transfer.error_msg, sizeof(g_transfer.error_msg), "Could not delete everything.");
+        g_transfer.state = TRANSFER_ERROR;
+    } else if (existed) {
+        char name[512];
+        snprintf(name, sizeof(name), "%s", path);
+        size_t len = strlen(name);
+        while (len > 0 && name[len-1] == '/') name[--len] = '\0';
+        const char *base = strrchr(name, '/');
+        base = base ? base + 1 : name;
+        snprintf(g_transfer.filename, sizeof(g_transfer.filename), "%s", base);
+        g_transfer.state = TRANSFER_DELETED;
+        history_add(base, HISTORY_DELETED);
+    }
+
     sceNetSend(client_sock, http_200_json, strlen(http_200_json), 0);
 }
 
@@ -515,11 +563,7 @@ static void handle_api_upload(int client_sock, const char *headers) {
         g_transfer.state = TRANSFER_COMPLETE;
         g_transfer.files_completed++;
 
-        for (int i = 4; i > 0; i--) {
-            strncpy((char*)g_transfer.history[i], (char*)g_transfer.history[i-1], 256);
-        }
-        strncpy((char*)g_transfer.history[0], filename, 256);
-        if (g_transfer.history_count < 5) g_transfer.history_count++;
+        history_add(filename, HISTORY_RECEIVED);
 
         sceNetSend(client_sock, http_200_json, strlen(http_200_json), 0);
     }

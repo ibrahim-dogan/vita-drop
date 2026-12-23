@@ -20,8 +20,24 @@ typedef enum {
     TRANSFER_IDLE,
     TRANSFER_RECEIVING,
     TRANSFER_COMPLETE,
-    TRANSFER_ERROR
+    TRANSFER_ERROR,
+    TRANSFER_DELETING,
+    TRANSFER_DELETED
 } TransferState;
+
+/* What happened to a file, seen from the console */
+typedef enum {
+    HISTORY_RECEIVED,   /* saved on the Vita */
+    HISTORY_SENT,       /* downloaded from the Vita */
+    HISTORY_DELETED     /* deleted from the Vita */
+} HistoryKind;
+
+#define HISTORY_MAX 5
+
+typedef struct {
+    char name[256];
+    HistoryKind kind;
+} HistoryEntry;
 
 typedef struct {
     volatile TransferState state;
@@ -30,8 +46,10 @@ typedef struct {
     char filename[256];
     char error_msg[256];
     volatile int files_completed;      /* total files transferred this session */
+    volatile int delete_count;         /* files removed by the current delete */
+    volatile int files_deleted;        /* total files deleted this session */
     
-    char history[5][256];              /* Last 5 files */
+    HistoryEntry history[HISTORY_MAX]; /* newest first */
     volatile int history_count;
 } TransferStatus;
 

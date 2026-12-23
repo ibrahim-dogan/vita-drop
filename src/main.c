@@ -418,18 +418,26 @@ int main(int argc, char *argv[]) {
             snprintf(session_stats, sizeof(session_stats), "Session: %d transfers", g_transfer.files_completed);
             draw_string(35, 290, session_stats, 2, COLOR_TEXT_D);
 
-            // ===== RECENT TRANSFERS (y 320-490) =====
+            // ===== RECENT ACTIVITY (y 320-490) =====
             if (g_transfer.history_count > 0) {
                 draw_box(20, 320, 560, 170, COLOR_PANEL);
-                draw_string(35, 332, "Recent Transfers", 2, COLOR_TEXT_D);
+                draw_string(35, 332, "Recent Activity", 2, COLOR_TEXT_D);
+                draw_string(300, 332, "Received", 2, COLOR_SUCCESS);
+                draw_string(410, 332, "Sent", 2, COLOR_ACCENT);
+                draw_string(480, 332, "Deleted", 2, COLOR_ERROR);
                 draw_box(35, 352, 530, 1, RGBA8(50,50,58,255)); // divider
 
-                for (int i = 0; i < g_transfer.history_count && i < 5; i++) {
+                for (int i = 0; i < g_transfer.history_count && i < HISTORY_MAX; i++) {
+                    const HistoryEntry *entry = &g_transfer.history[i];
+                    uint32_t color = COLOR_SUCCESS;
+                    if (entry->kind == HISTORY_SENT) color = COLOR_ACCENT;
+                    else if (entry->kind == HISTORY_DELETED) color = COLOR_ERROR;
+
                     char h_str[48];
-                    strncpy(h_str, (char * volatile)g_transfer.history[i], 44);
+                    strncpy(h_str, entry->name, 44);
                     h_str[44] = '\0';
-                    if (strlen((char * volatile)g_transfer.history[i]) > 44) strcat(h_str, "...");
-                    draw_string(45, 362 + (i * 22), h_str, 2, COLOR_SUCCESS);
+                    if (strlen(entry->name) > 44) strcat(h_str, "...");
+                    draw_string(45, 362 + (i * 22), h_str, 2, color);
                 }
             }
 
